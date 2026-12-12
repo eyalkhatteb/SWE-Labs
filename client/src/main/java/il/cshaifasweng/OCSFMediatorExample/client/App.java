@@ -26,8 +26,9 @@ public class App extends Application {
     public void start(Stage stage) throws IOException {
     	EventBus.getDefault().register(this);
     	client = SimpleClient.getClient();
-    	client.openConnection();
-        scene = new Scene(loadFXML("primary"), 640, 480);
+    	// the connection is not opened here: the first screen asks for the server's address and port
+        scene = new Scene(loadFXML("connect"), 420, 540);
+        stage.setTitle("Tic-Tac-Toe");
         stage.setScene(scene);
         stage.show();
     }
@@ -45,10 +46,16 @@ public class App extends Application {
 
     @Override
 	public void stop() throws Exception {
-		// TODO Auto-generated method stub
+    	// the window was closed: tell the server that this player leaves
     	EventBus.getDefault().unregister(this);
-        client.sendToServer("remove client");
-        client.closeConnection();
+    	if (client.isConnected()) {
+    		try {
+    			client.sendToServer("remove client");
+    			client.closeConnection();
+    		} catch (IOException e) {
+    			// the server is already down, nothing to tell it
+    		}
+    	}
 		super.stop();
 	}
     

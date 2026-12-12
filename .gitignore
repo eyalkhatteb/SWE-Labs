@@ -54,3 +54,5 @@ nb-configuration.xml
 release.properties
 pom.xml.releaseBackup
 pom.xml.tag
+# Lab 7: the two runnable jars are part of the submission
+!jars/*.jar
