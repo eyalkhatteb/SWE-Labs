@@ -1,13 +1,19 @@
 package com.example;
 
-import jakarta.persistence.criteria.CriteriaBuilder;
-import jakarta.persistence.criteria.CriteriaQuery;
-import jakarta.persistence.criteria.Root;
 import org.hibernate.Session;
 import org.hibernate.SessionFactory;
+import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.cfg.Configuration;
+import org.hibernate.service.ServiceRegistry;
 
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.CriteriaQuery;
+import javax.persistence.criteria.Root;
 import java.io.Console;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.SQLException;
+import java.sql.Statement;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -17,6 +23,8 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 public class App {
+
+    private static final String DATABASE = "myFirstDataBase";
 
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm");
@@ -30,12 +38,9 @@ public class App {
 
         String password = readPassword(args);
 
-        Configuration configuration = new Configuration();
-        configuration.addAnnotatedClasses(Lecturer.class, Student.class, Course.class, Lesson.class);
-        configuration.setProperty("hibernate.connection.password", password);
-
-        try (SessionFactory factory = configuration.buildSessionFactory()) {
-            System.out.println("Connected to MySQL, database myFirstDataBase.");
+        // try-with-resources closes the sessions and the factory, also when something fails.
+        try (SessionFactory factory = getSessionFactory(password)) {
+            System.out.println("Connected to MySQL, database " + DATABASE + ".");
 
             try (Session session = factory.openSession()) {
                 seedData(session);
@@ -50,13 +55,14 @@ public class App {
                 printLessons(session);
                 printLecturers(session);
             }
-        } catch (RuntimeException e) {
+        } catch (Exception e) {
             Throwable root = e;
             while (root.getCause() != null) {
                 root = root.getCause();
             }
             System.err.println("The program stopped: " + root.getMessage());
-            System.err.println("Check that MySQL is running on localhost:3306 and that the password is correct.");
+            System.err.println("If this is a connection problem, check that MySQL is running on localhost:3306"
+                    + " and that the password is correct.");
             System.exit(1);
         }
     }
@@ -72,12 +78,44 @@ public class App {
         Console console = System.console();
         if (console != null) {
             // In a terminal the typed password is not shown on the screen.
-            return new String(console.readPassword(question));
+            char[] typed = console.readPassword(question);
+            return typed == null ? "" : new String(typed);
         }
         // No terminal (for example the Run window of IntelliJ): read a normal line.
         System.out.print(question);
         Scanner in = new Scanner(System.in);
-        return in.nextLine();
+        return in.hasNextLine() ? in.nextLine() : "";
+    }
+
+    private static SessionFactory getSessionFactory(String password) throws SQLException {
+        Configuration configuration = new Configuration();
+        configuration.setProperty("hibernate.connection.password", password);
+
+        // All the entity classes are added here.
+        configuration.addAnnotatedClass(Student.class);
+        configuration.addAnnotatedClass(Lecturer.class);
+        configuration.addAnnotatedClass(Course.class);
+        configuration.addAnnotatedClass(Lesson.class);
+
+        dropOldDatabase(configuration);
+
+        ServiceRegistry serviceRegistry = new StandardServiceRegistryBuilder()
+                .applySettings(configuration.getProperties())
+                .build();
+        return configuration.buildSessionFactory(serviceRegistry);
+    }
+
+    // The database name is fixed by the lab, so tables of another program may be left in it
+    // and clash with ours. The old database is deleted here. The MySQL driver creates an empty
+    // one when Hibernate connects (createDatabaseIfNotExist=true in the URL).
+    private static void dropOldDatabase(Configuration configuration) throws SQLException {
+        String url = configuration.getProperty("hibernate.connection.url");
+        String user = configuration.getProperty("hibernate.connection.username");
+        String password = configuration.getProperty("hibernate.connection.password");
+        try (Connection connection = DriverManager.getConnection(url, user, password);
+             Statement statement = connection.createStatement()) {
+            statement.executeUpdate("DROP DATABASE IF EXISTS " + DATABASE);
+        }
     }
 
     // Creates 3 lecturers, 4 courses, 8 students and 12 lessons in one transaction.
@@ -90,9 +128,10 @@ public class App {
             Lecturer levi = new Lecturer("Dana", "Levi", "Software Engineering", "dana.levi@uni.example");
             Lecturer cohen = new Lecturer("Yossi", "Cohen", "Algorithms", "yossi.cohen@uni.example");
             Lecturer mizrahi = new Lecturer("Rina", "Mizrahi", "Databases", "rina.mizrahi@uni.example");
-            session.persist(levi);
-            session.persist(cohen);
-            session.persist(mizrahi);
+            session.save(levi);
+            session.save(cohen);
+            session.save(mizrahi);
+            session.flush();
 
             // 4 courses, each with one lecturer (Levi runs two of them)
             Course softwareEng = new Course("Software Engineering", 3140, 4, levi);
@@ -101,8 +140,9 @@ public class App {
             Course databases = new Course("Databases", 2050, 3, mizrahi);
             Course[] courses = {softwareEng, oop, algorithms, databases};
             for (Course c : courses) {
-                session.persist(c);
+                session.save(c);
             }
+            session.flush();
 
             // 8 students; student i takes courses i%4 and (i+1)%4, so every student has 2 courses
             // and every course gets 4 students. The first two students also take a third course.
@@ -120,17 +160,19 @@ public class App {
                 if (i < 2) {
                     s.enroll(courses[(i + 2) % 4]);
                 }
-                session.persist(s);   // also writes the student's rows in student_course
+                session.save(s);
             }
+            session.flush();   // also writes the rows of the link table student_course
 
             // 12 lessons: 3 per course, one week apart, starting Monday 4/1/2027
             String[] rooms = {"Room 101", "Room 202", "Lab 3"};
             for (int c = 0; c < courses.length; c++) {
                 for (int week = 0; week < 3; week++) {
                     LocalDateTime when = LocalDateTime.of(2027, 1, 4, 10 + 2 * c, 0).plusWeeks(week);
-                    session.persist(new Lesson(when, 2, rooms[week], courses[c]));
+                    session.save(new Lesson(when, 2, rooms[week], courses[c]));
                 }
             }
+            session.flush();
 
             session.getTransaction().commit();
         } catch (RuntimeException e) {

@@ -1,6 +1,6 @@
 package com.example;
 
-import jakarta.persistence.*;
+import javax.persistence.*;
 
 import java.time.LocalDateTime;
 
@@ -12,6 +12,8 @@ public class Lesson {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private int id;
 
+    // DATETIME is a MySQL keyword, so the column gets another name.
+    @Column(name = "lesson_date_time")
     private LocalDateTime dateTime;
     private int length;
     private String location;
@@ -50,6 +52,4 @@ public class Lesson {
     public Course getCourse() {
         return course;
     }
-
-
 }

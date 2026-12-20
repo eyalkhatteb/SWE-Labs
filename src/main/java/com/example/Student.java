@@ -1,6 +1,6 @@
 package com.example;
 
-import jakarta.persistence.*;
+import javax.persistence.*;
 
 import java.util.HashSet;
 import java.util.Set;
@@ -13,11 +13,12 @@ public class Student {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private int id;
 
+    // NUMBER is a MySQL keyword, so the column gets another name.
+    @Column(name = "student_number")
     private int number;
     private String firstName;
     private String lastName;
     private String email;
-
 
     // Owning side of the many-to-many: this class declares the link table student_course.
     // A Set (not a List) makes Hibernate use (student_id, course_id) as the primary key

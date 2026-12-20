@@ -1,6 +1,6 @@
 package com.example;
 
-import jakarta.persistence.*;
+import javax.persistence.*;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -35,7 +35,6 @@ public class Course {
         this.courseCode = courseCode;
         this.creditPoints = creditPoints;
         this.lecturer = lecturer;
-
     }
 
     public int getId() {
